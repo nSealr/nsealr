@@ -116,7 +116,8 @@ def trusted_logins(prof):
 def open_prs(approved=()):
     prof = profile()
     trusted = trusted_logins(prof)
-    prs = json.loads(run("gh", "pr", "list", "--state", "open", "--base", "dev", "--limit", "100", "--json", FIELDS).stdout)
+    # 40: commits and their authors make GitHub count about 10,500 nodes per PR; the limit is 500,000 (100 failed)
+    prs = json.loads(run("gh", "pr", "list", "--state", "open", "--base", "dev", "--limit", "40", "--json", FIELDS).stdout)
     issues = json.loads(run("gh", "issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title,labels,author").stdout)
     has = lambda i, name: any(l["name"] == name for l in i.get("labels") or [])
     open_prs.blocked = {i["number"] for i in issues if has(i, "blocked")}
