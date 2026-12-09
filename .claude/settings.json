@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "model": "opus",
+  "effortLevel": "high",
+  "permissions": {
+    "allow": [
+      "Bash(cargo *)",
+      "Bash(npm --prefix companion *)",
+      "Bash(node scripts/check_integration.mjs*)",
+      "Bash(LVGL_DIR=* python3 scripts/ui_preview.py*)",
+      "Bash(python3 firmware/p4/tests/check.py *)",
+      "Bash(sh scripts/build-image*)",
+      "Bash(scripts/build-image*)",
+      "Bash(tools/next *)",
+      "Bash(tools/status *)",
+      "Bash(tools/signs *)",
+      "Bash(tools/profile *)",
+      "Bash(tools/gate *)",
+      "Bash(tools/merge-train *)",
+      "Bash(tools/promote *)",
+      "Bash(tools/tick *)",
+      "Bash(tools/publish-issues --dry-run *)",
+      "Bash(tests/acceptance/run *)",
+      "Bash(git switch *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git fetch *)",
+      "Bash(git merge origin/dev*)",
+      "Bash(git push origin *)",
+      "Bash(git push -u origin *)",
+      "Bash(gh issue view *)",
+      "Bash(gh issue list *)",
+      "Bash(gh issue create *)",
+      "Bash(gh issue edit *)",
+      "Bash(gh issue comment *)",
+      "Bash(gh issue close *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr list *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr ready *)",
+      "Bash(gh pr checkout *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh run list *)",
+      "Bash(gh run view *)",
+      "Bash(gh ruleset check *)",
+      "Bash(gh run download *)",
+      "Bash(gh workflow run ci.yml *)",
+      "Bash(shasum *)"
+    ],
+    "deny": [
+      "Edit(**/tests/acceptance/**)",
+      "Edit(**/.claude/settings.json)",
+      "Edit(**/.claude/hooks/**)",
+      "Edit(**/tools/gate)",
+      "Edit(**/tools/merge-train)",
+      "Edit(**/tools/promote)",
+      "Edit(**/tools/tick)",
+      "Edit(**/tools/profile)",
+      "Edit(**/tools/project.json)",
+      "Edit(**/tools/hooks/**)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git push *--no-verify*)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *refs/heads/main)",
+      "Bash(git push *refs/heads/main *)",
+      "Bash(git push *parked/*)",
+      "Bash(PROMOTE=*)",
+      "Bash(tools/merge-train --owner*)",
+      "Bash(tools/profile --measure-host*)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit -n*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *statuses*)",
+      "Bash(gh release create*)",
+      "Bash(gh repo delete*)",
+      "Bash(sudo *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-tests.py",
+            "args": [],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

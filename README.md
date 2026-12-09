@@ -35,7 +35,7 @@ and Node 24.22 or later:
 
 ```sh
 npm --prefix companion ci --ignore-scripts
-node tools/check_integration.mjs
+node scripts/check_integration.mjs
 ```
 
 This native check exchanges real optical frames between the Rust signer and the

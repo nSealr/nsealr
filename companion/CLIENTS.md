@@ -58,7 +58,7 @@ entropy quality, custody recovery on hardware or audit coverage.
 ## Reproduce the checked paths
 
 Build the companion first. Build the native host runner from the repository root
-with `node tools/check_integration.mjs`; it appears at `.cache/integration/optical`.
+with `node scripts/check_integration.mjs`; it appears at `.cache/integration/optical`.
 The same command builds the three-participant threshold driver at
 `.cache/integration/threshold` and runs its native ABI checks.
 This runner uses the public scalar-3 test identity and automatically approves

@@ -1,17 +1,38 @@
-name: CI
+# Tier 3: hosted CI. The model: docs/7-speed.md of the project playbook, "Two branches".
+# - Push to dev: every job, no job or path selection. Never on a pull request: a merge needs the
+#   commit status "gate/full", which tools/gate writes on the development host.
+# - One run per branch in progress, one waiting; a newer push replaces the waiting one: the batch.
+# - Nightly: the same jobs on a quiet dev (the LVGL checkout, the adapter archive and the ESP-IDF
+#   components are downloads). By hand: gh workflow run ci.yml --ref BRANCH.
+# - Job host: the checks of tools/gate full but the image, on a clean runner (the job "verify" of the
+#   workflow before 2026-12-09, with the project scripts in scripts/).
+# - Job firmware: the release build of the image, with no cache. Its artefact "firmware-p4" is the
+#   flashable file; the artefact of the green push run of a main commit is the release artefact.
+# tools/promote moves main to a commit whose push run is green. Each failed job opens one reporter
+# issue "ci/JOB failed" with the suspects (the commits of dev that main does not have), or adds a
+# comment to the open one. The fix PR says "Closes #N". A red dev stops no merge; main waits at the
+# last green commit. Actions are pinned by commit, as before.
+name: ci
 
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: [dev]
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
-  verify:
+  host:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -33,7 +54,7 @@ jobs:
           npm --prefix companion run check
           npm --prefix companion test
           npm --prefix companion run build
-          node tools/check_integration.mjs
+          node scripts/check_integration.mjs
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           repository: lvgl/lvgl
@@ -43,6 +64,44 @@ jobs:
       - name: Build native screens and test pointer navigation
         env:
           LVGL_DIR: ${{ github.workspace }}/.cache/lvgl
-        run: python3 tools/ui_preview.py
+        run: python3 scripts/ui_preview.py
       - name: Check camera custody, power admission and paper QR
         run: python3 firmware/p4/tests/check.py --lvgl .cache/lvgl --rust-library target/release/libnsealr_device.a
+
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.95.0 --profile minimal --target riscv32imafc-unknown-none-elf
+      - name: Build the firmware image in the pinned ESP-IDF container, with no cache
+        run: sh scripts/build-image
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware-p4
+          path: |
+            out/nsealr-p4.bin
+            out/SHA256SUMS
+          if-no-files-found: error
+
+  report:
+    if: failure() && github.ref == 'refs/heads/dev'
+    needs: [host, firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - name: One reporter issue per failed job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEEDS: ${{ toJSON(needs) }}
+          BODY: "Red run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} at ${{ github.sha }} (${{ github.event_name }}). Suspects, main..${{ github.sha }}: ${{ github.server_url }}/${{ github.repository }}/compare/main...${{ github.sha }}"
+        run: |
+          for job in $(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result == "failure") | .key'); do
+            title="ci/$job failed"
+            n=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+            if [ -n "$n" ]; then gh issue comment "$n" --body "$BODY"
+            else gh issue create --title "$title" --body "$BODY"; fi
+          done

@@ -71,7 +71,7 @@ From this repository root:
 ```sh
 rustup target add riscv32imafc-unknown-none-elf
 cargo build --release --locked -p nsealr-device --target riscv32imafc-unknown-none-elf
-python3 tools/prepare_adapter.py
+python3 scripts/prepare_adapter.py
 export NSEALR_COMPONENT_ROOT="$PWD/.cache/p4/components"
 export NSEALR_SOURCE_ROOT="$PWD"
 cd firmware/p4
@@ -86,7 +86,7 @@ header paths for LVGL 9.6. The remaining managed components use `dependencies.lo
 `idf.py` reads the checked-in `sdkconfig.defaults`; an older project or its
 configuration is not needed. Build outputs and downloaded components are ignored.
 
-`tools/build_p4.py` is an alternative for explicit tool/cache locations, useful
+`scripts/build_p4.py` is an alternative for explicit tool/cache locations, useful
 when several worktrees share an SDK. It accepts `--sdk`, `--tools`, `--python-env`,
 `--rust-library`, and optional `--core-root` and `--work-dir`. Cached components
 may be copied with `--reuse-components`; they are not an authoritative source of
