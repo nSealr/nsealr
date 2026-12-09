@@ -106,7 +106,7 @@ def rows(since):
     later = gh("issue", "list", "--state", "open", "--label", "later", "--limit", "1000", "--json", "body")
     out.append(("Open later issues; with a box or over 60 words (sign: above 0)", "n/a" if later == "n/a" else "%d; %d" % (len(json.loads(later)), stubs(json.loads(later)))))
     reporters = gh("issue", "list", "--state", "closed", "--search", "in:title failed closed:>=" + since, "--limit", "1000", "--json", "createdAt,closedAt",
-                   jq='[.[] | ((.closedAt | fromdate) - (.createdAt | fromdate)) / 3600] | sort | if length == 0 then "none" else "\(length); median \(.[length/2|floor] | floor) h" end')
+                   jq=r'[.[] | ((.closedAt | fromdate) - (.createdAt | fromdate)) / 3600] | sort | if length == 0 then "none" else "\(length); median \(.[length/2|floor] | floor) h" end')
     out.append(("Reporter issues closed since %s; median hours open" % since, reporters))
     nxt = subprocess.run([os.path.join(os.path.dirname(os.path.abspath(__file__)), "next")], capture_output=True, text=True)
     out.append(("Inversions: an issue waits on one of a later milestone (sign: above 0)", nxt.stdout.count("\n  inversion ") if nxt.returncode == 0 else "n/a"))

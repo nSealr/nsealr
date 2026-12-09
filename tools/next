@@ -433,8 +433,9 @@ def main():
     if os.path.exists(os.path.join(here, "longrun")):
         out = subprocess.run([os.path.join(here, "longrun"), "late"], capture_output=True, text=True).stdout
         late = [(m.group(1), int(m.group(2))) for m in re.finditer(r"^late (\S+) (\d+) h", out, re.M)]
-    oldest = subprocess.run(["gh", "api", "repos/{owner}/{repo}/compare/main...dev", "--jq", ".commits[0].commit.committer.date // empty"],
-                            capture_output=True, text=True).stdout.strip()
+    run = subprocess.run(["gh", "api", "repos/{owner}/{repo}/compare/main...dev", "--jq", ".commits[0].commit.committer.date // empty"],
+                         capture_output=True, text=True)
+    oldest = run.stdout.strip() if run.returncode == 0 else ""  # no main yet (before the first promote), or no dev
     lag = (now - stamp(oldest)).total_seconds() / 3600 if oldest else 0.0
     first, line = defects(rows, now, late, lag)
     shown = render(rows, titles[0], lanes, train, planned, whole, inversions(issues, train, closed), sum("later" in labels(i) for i in issues))
