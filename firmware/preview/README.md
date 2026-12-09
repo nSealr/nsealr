@@ -9,7 +9,7 @@ entropy, display transfer or memory cleanup behavior.
 
 ```sh
 cargo build --release --locked -p nsealr-device
-python3 tools/ui_preview.py --lvgl /path/to/lvgl-9.6 \
+python3 scripts/ui_preview.py --lvgl /path/to/lvgl-9.6 \
   --rust-library target/release/libnsealr_device.a
 ```
 

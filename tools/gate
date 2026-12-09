@@ -1,0 +1,97 @@
+#!/bin/sh
+# The gate: the checks that a push and a merge require, run on this host.
+#
+#   tools/gate fast                  tier 1: the working tree as it is. Seconds, with a warm build cache.
+#                                    The pre-push hook (tools/hooks/pre-push) runs it.
+#   tools/gate full [commit]         tier 2: every check, in a clean checkout of the commit (default: HEAD
+#                                    of this checkout), then the commit status "gate/full" on GitHub.
+#   tools/gate full --no-status [commit]   the same, with no status (tools/merge-train).
+#
+# nSealr: the checks of the job "host" of .github/workflows/ci.yml, in the same order, plus the firmware image
+# (scripts/build-image, in the pinned ESP-IDF container). Run on the development host: Linux with Docker,
+# rustup (rust-toolchain.toml), Node 24, Python 3, cc, cmake. The owner's Mac does not run it.
+# The checkout is clean; two caches are shared by all worktrees under $NSEALR_CACHE: the pinned LVGL
+# checkout and the ESP-IDF components. Each worktree builds its own target/.
+# Only checks of the commit belong here: a count of GitHub state (open issues) does not.
+# LIMIT bounds what one full gate may take from the host, so that parallel gates and agents cannot exhaust it:
+# a shell command run before the checks (for example "ulimit -v 8000000" on Linux), or "none:" and the reason.
+# It bounds this host: hosted CI (CI set) runs the same gate on other platforms and skips it.
+# Log of the last full run: .git/gate.log.
+set -eu
+
+LIMIT='none: the image build runs in Docker, which a ulimit of this shell does not bound; host_slots is 1'
+LVGL_COMMIT=60b614c23c816ca5edc5f2840c9945eff7da0ad4   # the ref of the LVGL checkout in ci.yml
+CACHE=${NSEALR_CACHE:-$HOME/.cache/nsealr}
+
+lvgl() {  # the pinned LVGL checkout, made once
+  dir=$CACHE/lvgl-$LVGL_COMMIT
+  if [ ! -d "$dir" ]; then
+    mkdir -p "$CACHE" && rm -rf "$dir.tmp"
+    git clone --quiet https://github.com/lvgl/lvgl "$dir.tmp"
+    git -C "$dir.tmp" checkout --quiet "$LVGL_COMMIT"
+    mv "$dir.tmp" "$dir"
+  fi
+  echo "$dir"
+}
+
+fast() {
+  cargo fmt --all -- --check
+  cargo clippy --workspace --all-targets --all-features --locked --offline -- -D warnings
+  [ -d companion/node_modules ] || npm --prefix companion ci --ignore-scripts
+  npm --prefix companion run check
+  # No absolute home path in tracked files; vendored sources are not ours.
+  if git grep -nIE '/(Users|home)/[A-Za-z]' -- . ':!tools/gate' ':!vendor' ':!firmware/p4/vendor'; then
+    echo "tools/gate: a host path is tracked" >&2; exit 1
+  fi
+}
+
+full() {
+  fast
+  cargo test --workspace --all-features --locked --offline
+  cargo build --workspace --lib --release --locked --offline --target riscv32imafc-unknown-none-elf
+  npm --prefix companion test
+  npm --prefix companion run build
+  node scripts/check_integration.mjs
+  LVGL_DIR=$(lvgl) python3 scripts/ui_preview.py
+  python3 firmware/p4/tests/check.py --lvgl "$(lvgl)" --rust-library target/release/libnsealr_device.a
+  sh scripts/build-image
+  python3 tools/profile --check --offline
+  for t in profile next status merge-train promote publish-issues tick signs longrun; do
+    if [ -f "tools/$t" ]; then python3 "tools/$t" --self-test > /dev/null; fi
+  done
+  python3 .claude/hooks/protect-tests.py --self-test > /dev/null
+}
+
+usage() { sed -n '2,8p' "$0"; exit 2; }
+
+mode=${1:-}
+[ $# -gt 0 ] && shift
+case "$mode" in
+  fast)
+    cd "$(git rev-parse --show-toplevel)"
+    fast ;;
+  __full)                      # internal: the checks, inside the clean checkout
+    case "$LIMIT" in none*) ;; *) [ -n "${CI:-}" ] || eval "$LIMIT" ;; esac
+    full ;;
+  full)
+    status=yes
+    [ "${1:-}" = --no-status ] && { status=no; shift; }
+    root=$(git rev-parse --show-toplevel)
+    self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+    sha=$(git rev-parse --verify --quiet "${1:-HEAD}^{commit}") || usage
+    log=$(cd "$root" && cd "$(git rev-parse --git-common-dir)" && pwd)/gate.log
+    dir=$(mktemp -d)
+    trap 'git -C "$root" worktree remove --force "$dir" 2>/dev/null; rm -rf "$dir"' EXIT
+    git -C "$root" worktree add --quiet --detach "$dir" "$sha"
+    start=$(date +%s)
+    if (cd "$dir" && sh "$self" __full) > "$log" 2>&1; then state=success; else state=failure; fi
+    took=$(( $(date +%s) - start ))
+    [ "$state" = success ] || tail -n 30 "$log"
+    echo "gate/full $state for $sha in ${took}s"
+    if [ "$status" = yes ]; then
+      (cd "$root" && gh api "repos/{owner}/{repo}/statuses/$sha" -f state="$state" \
+        -f context=gate/full -f description="tools/gate full, ${took}s" > /dev/null)
+    fi
+    [ "$state" = success ] ;;
+  *) usage ;;
+esac

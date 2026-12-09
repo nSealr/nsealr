@@ -9,7 +9,7 @@ firmware build time.
 Regenerate with `fonttools==4.68.0`, `brotli==1.2.1` and `lv_font_conv@1.5.3`:
 
 ```sh
-python3 tools/generate_fonts.py --converter /path/to/lv_font_conv
+python3 scripts/generate_fonts.py --converter /path/to/lv_font_conv
 ```
 
 The script instantiates weight500, emits uncompressed4-bit LVGL tables, and

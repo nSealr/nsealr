@@ -1,0 +1,34 @@
+#!/bin/sh
+# Build the flashable firmware image of this checkout: out/nsealr-p4.bin (one merged image for offset 0x0)
+# and out/SHA256SUMS. tools/gate full and the job "firmware" of .github/workflows/ci.yml run this file.
+#
+#   scripts/build-image
+#
+# The Rust library is built on the host with the toolchain of rust-toolchain.toml. ESP-IDF 6.0.2 runs in
+# the container below, pinned by digest (Docker Hub, tag v6.0.2, read on 2026-12-05). The build steps are
+# those of firmware/p4/README.md, "Build from a fresh checkout". Downloaded ESP-IDF components are kept
+# in $NSEALR_CACHE/idf-components. Flashing is the owner's step: docs/FLASHING.md.
+# Not run in CI yet: the issue "The firmware job builds a flashable image" makes the hosted job green.
+set -eu
+
+IMAGE=espressif/idf:v6.0.2@sha256:0d8c9773d48a327233f9c1d7c654ff0bcf133ae24503ea2e97a57cfe02b8cb67
+root=$(git rev-parse --show-toplevel)
+cache=${NSEALR_CACHE:-$HOME/.cache/nsealr}
+cd "$root"
+mkdir -p out "$cache/idf-components"
+rm -f out/nsealr-p4.bin out/SHA256SUMS
+
+cargo build --release --locked --offline -p nsealr-device --target riscv32imafc-unknown-none-elf
+
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -e IDF_COMPONENT_CACHE_PATH=/idf-components -v "$cache/idf-components:/idf-components" \
+  -v "$root:/src" -w /src "$IMAGE" sh -c '
+    set -eu
+    python3 scripts/prepare_adapter.py
+    export NSEALR_COMPONENT_ROOT=/src/.cache/p4/components NSEALR_SOURCE_ROOT=/src
+    cd firmware/p4
+    idf.py -B /src/.cache/p4/build -DIDF_TARGET=esp32p4 -DNSEALR_CORE_ROOT=/src \
+      -DRUST_LIBRARY=/src/target/riscv32imafc-unknown-none-elf/release/libnsealr_device.a build
+    idf.py -B /src/.cache/p4/build merge-bin -o /src/out/nsealr-p4.bin'
+
+(cd out && shasum -a 256 nsealr-p4.bin > SHA256SUMS && cat SHA256SUMS)
